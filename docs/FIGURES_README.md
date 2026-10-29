@@ -150,6 +150,9 @@ number.
   15 pt labels / 13 pt ticks at the template's 6×4 in, scaled with the figure. The same figure
   serves slides and papers (on a slide beside text it shows at about 12/11 pt, in a paper
   column at about 9/8 pt); posters get their own variant (below).
+- **Physical quantities in italics**, as in print: *N*, *Z*, *A*, *Q*₀, *μ*, *β*₃, *T*, *E*
+  (`r"Neutron number $\mathbfit{N}$"` in a bold label, `$N$` elsewhere); units, element symbols,
+  labels such as "OES" and subscripts that are words stay upright.
 - **Legend inside the box, without a border** (`frameon=False`), placed where no data is. Or
   replace it by short text labels next to the curves, which is often easier to read. Never a
   boxed legend floating outside the plot.

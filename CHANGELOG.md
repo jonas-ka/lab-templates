@@ -2,6 +2,23 @@
 
 Consumers read this before `scripts/lab-templates.sh pull <tag>`.
 
+## v2026.10.41 (2026-10-29)
+
+- **Captions: photos only by default** (tokens.typ). `cat-fig` gives a photo (catalog `kind: photo`)
+  its catalog caption and hides the captions of every other kind; `fig(..., photo: true)` and
+  `caption-line(..., photo: true)` mark a photo. `#captions(true)` shows every caption again (the old
+  behaviour), `#captions(false)` none; `caption-on: true | false` (or `caption-line(on:)`) is a
+  per-figure exception. **Consumers** whose plots relied on captions add `#captions(true)`.
+- **Footer citations at one size** (10 pt, `cite-size`), never scaled down: one wider than `cite-max`
+  (440 pt beside the sponsor logos, 540 pt without) stops the build with its text. **This can break
+  a deck that compiled before**: shorten the citation. New helpers `doi(id)[...]`, `arxiv(id)[...]`
+  and `refs(a, b, ...)` (references kept apart by a spaced middle dot, `cite-sep`; citations per
+  build step are joined with it too).
+- **Title slide:** `config-info(honorific: ...)` sets the presenter's honorific (default "Prof. Dr. ",
+  `none` for none); name and event sit 12 pt lower.
+- **Style guides:** physical quantities in italics (*N*, *Z*, *μ*), in figures as on slides
+  (STYLE.md, FIGURES_README.md).
+
 ## v2026.10.40 (2026-10-21)
 
 - **Title slide:** the build line reads "v2026.10.37 · git 670dc43"; the word "Template" in front of
