@@ -158,3 +158,19 @@ def test_headings_in_an_entry_are_renumbered_without_gaps(tmp_path):
         "---\ndate: 2026-10-07\ntime: \"09:00\"\nauthors: [aa]\nkind: note\nproject: Example experiment\n"
         "title: Procedure\n---\n\nText.\n\n## Procedure\n\nSteps.\n\n#### Detail\n\nMore.\n")
     pdf.build(open_book(book), book / "build" / "out.pdf")   # PDF/UA-1 fails on a skipped heading level
+
+
+@needs_pandoc
+@needs_typst
+def test_table_cells_starting_with_a_block_marker_stay_text(tmp_path):
+    book = tmp_path / "book"
+    shutil.copytree(EXAMPLE, book)
+    (book / "entries" / "2026" / "2026-10-07-0900-aa-table.md").write_text(
+        "---\ndate: 2026-10-07\ntime: \"09:00\"\nauthors: [aa]\nkind: note\nproject: Example experiment\n"
+        "title: Table\n---\n\n| a | b | c | d |\n|---|---|---|---|\n"
+        "| - / 84 | - (as A) | = x | -0.35 |\n| + / 3 | / y: z | 1. a | 10 / 20 |\n")
+    out = book / "build" / "out.pdf"
+    pdf.build(open_book(book), out)            # "- / 84" was a list holding a term: "expected colon"
+    src = out.with_suffix(".typ").read_text()
+    for cell in (r"[\- / 84]", r"[\- (as A)]", r"[\= x]", "[-0.35]", r"[\+ / 3]", r"[\/ y: z]", r"[1\. a]", "[10 / 20]"):
+        assert cell in src, cell

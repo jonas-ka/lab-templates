@@ -2,6 +2,13 @@
 
 Consumers read this before `scripts/lab-templates.sh pull <tag>`.
 
+## v2026.12.1 (2026-12-02)
+
+- **Log book PDF: table cells that start with a Typst block marker** (`- `, `+ `, `/ `, `= `,
+  `1. `) are escaped (post.lua). Pandoc writes table cells into Typst unescaped, so a cell
+  `- / 84` stopped the PDF build ("expected colon": a list holding a term) and `- (as A)` came out
+  as a bullet. Consumers whose PDF build failed this way only need the pull; no entry changes.
+
 ## v2026.10.41 (2026-10-29)
 
 - **Captions: photos only by default** (tokens.typ). `cat-fig` gives a photo (catalog `kind: photo`)

@@ -179,7 +179,35 @@ local function Str(el)
   end
 end
 
+-- A table cell that starts with a Typst block marker ("- ", "+ ", "/ ", "= ", "1. "): pandoc
+-- writes it into `[...]` unescaped, so Typst reads a list, a term or a heading there. A cell
+-- "- / 84" stopped the build ("expected colon"); "- (as A)" became a bullet. The marker is escaped.
+local function lead_escaped(s)
+  if s:match("^[-+/]$") or s:match("^=+$") then return "\\" .. s end
+  local n = s:match("^(%d+)%.$")
+  if n then return n .. "\\." end
+end
+
+local function escape_cell(blocks)
+  local b = blocks[1]
+  if not b or (b.t ~= "Plain" and b.t ~= "Para") then return end
+  local first, second = b.content[1], b.content[2]
+  if not first or first.t ~= "Str" then return end
+  if second and second.t ~= "Space" and second.t ~= "SoftBreak" then return end
+  local raw = lead_escaped(first.text)
+  if raw then b.content[1] = pandoc.RawInline("typst", raw) end
+end
+
+local function Table(tbl)
+  if not typst then return nil end
+  local function rows(rs) for _, r in ipairs(rs) do for _, c in ipairs(r.cells) do escape_cell(c.contents) end end end
+  rows(tbl.head.rows)
+  for _, body in ipairs(tbl.bodies) do rows(body.head); rows(body.body) end
+  rows(tbl.foot.rows)
+  return tbl
+end
+
 return {
-  {Math = Math, Str = Str},
+  {Math = Math, Str = Str, Table = Table},
   {Div = Div, Link = Link, Cite = Cite, traverse = "topdown"},
 }
