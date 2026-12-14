@@ -26,7 +26,7 @@ import sys
 from importlib import resources
 from pathlib import Path
 
-from . import __version__, check, state
+from . import __version__, check, fields, state
 from .book import open_book
 from .entry import PRIORITIES
 
@@ -42,7 +42,8 @@ def _filter(a):
     from .selection import Filter
     split = lambda v: [y.strip() for x in (v or []) for y in x.split(",") if y.strip()]
     return Filter(projects=split(a.project), people=split(a.person), apparatus=split(a.apparatus), kinds=split(a.kind),
-                  tags=split(a.tag), date_from=a.date_from, date_to=a.date_to, query=a.query, ids=split(a.id),
+                  tags=split(a.tag), isotopes=split(getattr(a, "isotope", None)), runs=split(getattr(a, "run", None)),
+                  date_from=a.date_from, date_to=a.date_to, query=a.query, ids=split(a.id),
                   release_only=getattr(a, "release", False))
 
 
@@ -52,6 +53,8 @@ def _add_filters(p):
     p.add_argument("--apparatus", action="append")
     p.add_argument("--kind", action="append")
     p.add_argument("--tag", action="append")
+    p.add_argument("--isotope", action="append", help="e.g. 229Th")
+    p.add_argument("--run", action="append", help="run number or range, e.g. 42 or 40-47")
     p.add_argument("--from", dest="date_from", metavar="YYYY-MM-DD")
     p.add_argument("--to", dest="date_to", metavar="YYYY-MM-DD")
     p.add_argument("--query", help="words the entries must contain")
@@ -84,6 +87,12 @@ def _cmd_new(a) -> int:
     for k, flag in (("tags", a.tag), ("apparatus", a.apparatus)):
         if flag:
             header[k] = list(dict.fromkeys(list(header.get(k) or []) + flag))
+    if a.isotope:
+        isos = [fields.normalize_isotope(x) or x for v in a.isotope for x in v.split(",") if x.strip()]
+        header["isotope"] = isos[0] if len(isos) == 1 else list(dict.fromkeys(isos))
+    if a.run:
+        runs = fields.parse_runs(" ".join(a.run))
+        header["run"] = runs[0] if len(runs) == 1 else list(dict.fromkeys(runs))
     if a.body is not None:
         body = sys.stdin.read() if a.body == "-" else a.body
     if a.body_file:
@@ -130,7 +139,7 @@ def _cmd_export(a) -> int:
     from . import render, reports
     if a.from_json:   # the export workflow's inputs
         inp = json.loads(a.from_json)
-        for k in ("project", "person", "apparatus", "kind", "tag"):
+        for k in ("project", "person", "apparatus", "kind", "tag", "isotope", "run"):
             if inp.get(k):
                 setattr(a, k, [inp[k]])
         a.date_from = inp.get("from") or a.date_from
@@ -342,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--from", dest="draft", help="a draft: Markdown with a YAML header")
     n.add_argument("--title"); n.add_argument("--project"); n.add_argument("--subproject"); n.add_argument("--kind")
     n.add_argument("--tag", action="append"); n.add_argument("--apparatus", action="append")
+    n.add_argument("--isotope", action="append", help="mass number then element, e.g. 229Th")
+    n.add_argument("--run", action="append", help="run number(s) of the data: 42, 40-47")
     n.add_argument("--coauthor", action="append", help="handle of someone who took part")
     n.add_argument("--body", help="the text ('-': read it from stdin)"); n.add_argument("--body-file")
     n.add_argument("--date"); n.add_argument("--time", help="HH:MM")

@@ -6,6 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from . import fields
 from .book import Book
 from .entry import Entry
 
@@ -22,6 +23,8 @@ class Filter:
     apparatus: list[str] = field(default_factory=list)
     kinds: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    isotopes: list[str] = field(default_factory=list)
+    runs: list[str] = field(default_factory=list)   # run numbers or ranges ("42", "40-47"): an entry overlapping one
     date_from: str | None = None
     date_to: str | None = None
     query: str | None = None
@@ -43,6 +46,10 @@ class Filter:
             bits.append("kind " + ", ".join(self.kinds))
         if self.tags:
             bits.append("tagged " + ", ".join(self.tags))
+        if self.isotopes:
+            bits.append("isotope " + ", ".join(self.isotopes))
+        if self.runs:
+            bits.append("run " + ", ".join(self.runs))
         if self.date_from or self.date_to:
             bits.append(f"dated {self.date_from or '…'} to {self.date_to or '…'}")
         if self.query:
@@ -65,6 +72,15 @@ class Filter:
             return False
         if self.tags and not set(self.tags) & set(h.get("tags") or []):
             return False
+        if self.isotopes:
+            want = {fields.normalize_isotope(i) or i for i in self.isotopes}
+            if not want & set(fields.isotopes(h.get("isotope"))):
+                return False
+        if self.runs:
+            have = fields.run_ranges(h.get("run")) or []
+            want = fields.run_ranges(fields.parse_runs(" ".join(self.runs))) or []
+            if not any(a <= d and c <= b for a, b in have for c, d in want):
+                return False
         if self.date_from and e.date < self.date_from:
             return False
         if self.date_to and e.date > self.date_to:

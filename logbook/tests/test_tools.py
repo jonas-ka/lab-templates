@@ -384,7 +384,7 @@ def test_issue_form_and_parsing(tmp_path):
     book = open_book(EXAMPLE)
     form = github.issue_form(book)
     labels = {b["attributes"]["label"] for b in form["body"] if "label" in b.get("attributes", {})}
-    assert set(github.FORM_LABELS) - github.LEGACY_LABELS - github.SCRIPT_LABELS <= labels          # every field the parser reads exists
+    assert set(github.FORM_LABELS) - github.LEGACY_LABELS - github.SCRIPT_LABELS - github.PROJECT_LABELS <= labels          # every field the parser reads exists
     ids = [b.get("id") for b in form["body"] if b.get("id")]
     assert "title" not in ids and ids[:3] == ["project", "kind", "body"]      # the issue's own title; the text early
     people = next(b for b in form["body"] if b.get("id") == "coauthors")["attributes"]["options"]

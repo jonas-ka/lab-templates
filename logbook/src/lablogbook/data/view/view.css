@@ -126,6 +126,9 @@ a.tag:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .tag.teal { background: var(--teal-bg); color: var(--teal-tx); }
 .tag.maroon, .tag.brown { background: var(--maroon-bg); color: var(--maroon-tx); }
 .tag.gray { background: var(--gray-bg); color: var(--gray-tx); }
+.tag.iso sup { font-size: 0.72em; line-height: 0; vertical-align: 0.42em; margin-right: 0.5px; }
+.group sup { font-size: 0.72em; line-height: 0; vertical-align: 0.42em; }
+.meta .run { font: 500 12px/21px var(--mono, ui-monospace, monospace); color: var(--muted, var(--gray-tx)); white-space: nowrap; }
 .av { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;
       font-weight: 700; flex: none; letter-spacing: 0; line-height: 1; padding: 0; text-transform: uppercase; }
 .av.big { width: 56px; height: 56px; font-size: 20px; }

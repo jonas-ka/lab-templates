@@ -95,6 +95,32 @@ the time its pull request was merged (GitHub's clock), shown next to `date` by t
 A central book adds kinds in its own `kinds.yaml` (same form as
 `logbook/src/lablogbook/data/kinds.yaml`).
 
+## Isotope and run numbers (data analyses)
+
+Two optional fields, for entries about data (since v2026.12.2):
+
+```yaml
+isotope: 229Th          # mass number then element; an isomer 229mTh; several as a list
+run: [42, 45, 50-52]    # the run numbers in the DAQ file names: one, a range, or a list
+```
+
+`run` is the number of the data analysed and is searched, filtered and sorted as a number;
+`runs` stays free text for provenance (DAQ ids, archiver windows, cluster jobs). The checker
+fails an isotope not written as mass number then element (and names the right form: `Th-229`
+→ `229Th`) and a run that is not a whole number or a range. A project makes both required in
+`projects.yaml`:
+
+```yaml
+- name: Analysis
+  requires: [isotope, run]     # an entry of this project fails without them
+```
+
+Then the "New entry" form gets an Isotope and a Run numbers box (which also take `Th-229` and
+`run 0042, 40-47`), and `logbook new --isotope 229Th --run 40-47` writes them. The view shows
+the isotope as ²²⁹Th and filters by isotope and by run number (an entry for runs 40–47 matches
+run 43), the search takes `isotope:229Th` and `run:43`, and the list sorts by run number or by
+isotope. `logbook export --isotope 229Th --run 40-47` selects the same way.
+
 ## Blocks
 
 The body is Markdown. Five blocks carry the lab notebook's callouts, as fenced divs:
@@ -231,8 +257,8 @@ Needs [pandoc](https://pandoc.org) (3.x) for both and [Typst](https://typst.app)
   to plain PDF and say so.
 - **The HTML view** is for daily use, laid out like a notes app (a sidebar with the projects,
   apparatus and wiki pages; page titles; property tables; filter menus): search over the text, the settings and the EPICS values
-  (`kind:run`, `by:aa`, `project:…`, `tag:…`, `on:<apparatus>` narrow it); filters by project,
-  subproject, person, apparatus, kind, tag and dates, kept in the address so a filtered view can
+  (`kind:run`, `by:aa`, `project:…`, `tag:…`, `on:<apparatus>`, `isotope:229Th`, `run:43` narrow it);
+  filters by project, subproject, person, apparatus, kind, tag, isotope, run number and dates, kept in the address so a filtered view can
   be shared; entries by day; each entry with its open and resolved blocks, corrections, EPICS
   snapshots (compare two snapshots of the same group), files, the thread of related entries and
   what links to it; an open-items board; project and apparatus pages from the wiki with current

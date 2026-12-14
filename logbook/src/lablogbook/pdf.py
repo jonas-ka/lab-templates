@@ -14,7 +14,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import render
+from . import fields, render
 from .book import Book
 from .entry import Entry
 
@@ -74,6 +74,12 @@ def _meta_line(p: render.Prepared, e: Entry) -> str:
     return " · ".join(str(b) for b in bits)
 
 
+def _isotope(s: str) -> str:
+    """229Th with the mass number raised."""
+    m = fields.CANONICAL.match(s)
+    return f"#super[{m.group(1)}{m.group(2) or ''}]{m.group(3)}" if m else f"#{ts(s)}"
+
+
 def _table(header: list[str], rows: list[list[str]]) -> str:
     cells = ", ".join(f"[*{c}*]" for c in header)
     body = ", ".join(", ".join(tc(c) for c in r) for r in rows)
@@ -97,6 +103,14 @@ def _entry_parts(p: render.Prepared, e: Entry, body: str) -> str:
     if h.get("parameters"):
         out.append(_table(["Parameter", "Value", "Unit"],
                           [[x["name"], x["value"], x.get("unit", "")] for x in h["parameters"]]))
+    isos, runs = fields.isotopes(h.get("isotope")), fields.runs_text(h.get("run"))
+    if isos or runs:
+        bits = []
+        if isos:
+            bits.append("*Isotope:* " + ", ".join(_isotope(i) for i in isos))
+        if runs:
+            bits.append(f"*Run{'s' if (',' in runs or '–' in runs) else ''}:* #{ts(runs)}")
+        out.append(" #h(1em) ".join(bits))
     if h.get("runs"):
         out.append("*Runs:* " + ", ".join(f"#{ts(r)}" for r in h["runs"]))
     if h.get("attendees"):

@@ -30,6 +30,10 @@
     "tags": {"$ref": "#/$defs/strings"},
     "attendees": {"$ref": "#/$defs/strings", "description": "kind: meeting."},
     "runs": {"$ref": "#/$defs/strings", "description": "DAQ run ids, archiver time windows, cluster job ids."},
+    "isotope": {"type": ["string", "array"], "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "minLength": 1,
+                "description": "The isotope(s) of the data: mass number then element, e.g. 229Th (lablogbook.fields)."},
+    "run": {"type": ["integer", "string", "array"], "items": {"type": ["integer", "string"]}, "uniqueItems": true, "minLength": 1,
+            "description": "Run number(s) of the data analysed, as in the DAQ file name: 42, 40-47, or a list (lablogbook.fields)."},
     "parameters": {
       "type": "array",
       "items": {

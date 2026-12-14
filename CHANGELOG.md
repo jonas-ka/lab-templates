@@ -2,6 +2,22 @@
 
 Consumers read this before `scripts/lab-templates.sh pull <tag>`.
 
+## v2026.12.2 (2026-12-14)
+
+- **Isotope and run numbers for data analyses** (fields.py; docs/LOGBOOK_FORMAT.md "Isotope and
+  run numbers"). Two optional header fields: `isotope` (`229Th`, an isomer `229mTh`, or a list)
+  and `run` (run numbers of the data: `42`, `40-47`, or a list). The checker fails a wrong form
+  and names the right one (`Th-229` → `229Th`). `runs` is unchanged (free-text provenance).
+- **A project can require header fields** (`requires: [isotope, run]` in projects.yaml): an
+  entry of that project fails without them.
+- **Form:** Isotope and Run numbers boxes appear when a project requires or recommends them;
+  `Th-229` and `run 0042, 40-47` are normalised. **Consumers** with such a project run
+  `logbook init-github` (`make github`) after the pull.
+- **View:** the isotope as ²²⁹Th on cards and entries; Isotope and Run filters; `isotope:229Th`
+  and `run:43` in the search (a range matches every run in it); sorting by run number or isotope.
+  **PDF:** an "Isotope · Runs" line under the entry's header. **CLI:** `new --isotope --run`,
+  and `export --isotope --run`.
+
 ## v2026.12.1 (2026-12-02)
 
 - **Log book PDF: table cells that start with a Typst block marker** (`- `, `+ `, `/ `, `= `,

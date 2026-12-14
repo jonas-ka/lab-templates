@@ -18,6 +18,7 @@ from pathlib import Path
 
 import yaml
 
+from . import fields
 from .book import Book
 from .entry import DEFAULT_PRIORITY
 
@@ -26,13 +27,15 @@ FORM_LABELS = {  # issue-form label -> field
     "Title": "title", "Kind": "kind", "Project": "project", "Subproject": "subproject", "Co-authors": "coauthors",
     "Apparatus": "apparatus", "Tags": "tags", "Date of the work": "date", "Corrects": "corrects",
     "Resolves": "resolves", "Entry": "body", "Open items": "todos", "Figures and files": "files", "Figures, data and attachments": "files",
-    "Export control": "export_control",
+    "Export control": "export_control", "Isotope": "isotope", "Run numbers": "run",
     "Order": "order", "Items": "items",   # not in the form: sections a script writes for an order
 }
 # labels of earlier versions of the form, still read from issues filed with them
 LEGACY_LABELS = {"Title", "Figures, data and attachments"}
 # sections a script writes (an order), not fields of the form
 SCRIPT_LABELS = {"Order", "Items"}
+# fields in the form only when a project asks for them (projects.yaml `requires` / `recommends`)
+PROJECT_LABELS = {"Isotope", "Run numbers"}
 
 
 class IssueError(RuntimeError):
@@ -40,6 +43,19 @@ class IssueError(RuntimeError):
 
 
 _PRIORITY_PREFIX = re.compile(r"^(asap|high|medium|low)\s*[:\-–]\s*", re.I)   # "ASAP: …" in the form
+
+
+def _field_inputs(book: Book) -> list[dict]:
+    """Isotope and run inputs, when a project asks for them (projects.yaml `requires`/`recommends`)."""
+    out = []
+    for f, label, what in (("isotope", "Isotope", "Mass number then element, e.g. 229Th; several comma separated."),
+                           ("run", "Run numbers", "The run number(s) in the data file names: 42, or 40-47, or 42, 45, 50-52.")):
+        users = [n for n, p in (book.projects or {}).items()
+                 if f in ((p or {}).get("requires") or []) + ((p or {}).get("recommends") or [])]
+        if users:
+            out.append({"type": "input", "id": f, "attributes": {
+                "label": label, "description": f"{what} Needed for {', '.join(users)}; leave empty otherwise."}})
+    return out
 
 
 def issue_form(book: Book) -> dict:
@@ -54,6 +70,9 @@ def issue_form(book: Book) -> dict:
         {"type": "dropdown", "id": "project", "attributes": {"label": "Project", "options": projects}, "validations": {"required": True}},
         {"type": "dropdown", "id": "kind", "attributes": {"label": "Kind", "default": 0,
          "options": [k for k, v in book.kinds.items() if (v or {}).get("form", True)]}},
+    ]
+    body += _field_inputs(book)
+    body += [
         {"type": "textarea", "id": "body", "attributes": {"label": "Entry", "description": (
             "Markdown. Blocks: a line `::: finding`, the text, a line `:::` (also decision, issue, todo); "
             "`::: todo {#todo-1}` makes an open item. Link entries as [[entry-id]].")},
@@ -225,6 +244,13 @@ def draft_from_issue(book: Book, answers: dict, files: list[dict], workdir: Path
             h[k] = answers[k].strip()
     if answers.get("tags"):
         h["tags"] = [t.strip() for t in answers["tags"].split(",") if t.strip()]
+    if answers.get("isotope"):   # "Th-229, 230th" -> [229Th, 230Th]; what is not an isotope stays for the checker
+        isos = [fields.normalize_isotope(t) or t.strip() for t in re.split(r"[,;]+", answers["isotope"]) if t.strip()]
+        h["isotope"] = isos[0] if len(isos) == 1 else list(dict.fromkeys(isos))
+    if answers.get("run"):
+        runs = fields.parse_runs(answers["run"])
+        if runs:
+            h["run"] = runs[0] if len(runs) == 1 else list(dict.fromkeys(runs))
     if answers.get("resolves"):
         h["resolves"] = [t.strip() for t in answers["resolves"].split(",") if t.strip()]
     if answers.get("coauthors"):

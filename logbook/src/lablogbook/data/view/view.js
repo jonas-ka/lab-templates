@@ -32,6 +32,24 @@
   const hue = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const KIND = { note: "gray", run: "blue", calibration: "green", maintenance: "maroon", incident: "red", meeting: "yellow", correction: "red", redaction: "gray" };
   const tag = (text, color, href) => href ? `<a class="tag ${color}" href="${href}">${esc(text)}</a>` : `<span class="tag ${color}">${esc(text)}</span>`;
+  // isotopes ("229Th", "229mTh") with the mass number raised; runs as [first, last] ranges
+  const ISO = /^(\d{1,3})(m\d?)?([A-Z][a-z]?)$/;
+  const isoHtml = (s) => { const m = ISO.exec(s); return m ? `<sup>${m[1]}${m[2] || ""}</sup>${m[3]}` : esc(s); };
+  const isoTag = (s, link = true) => link ? `<a class="tag teal iso" href="#/?iso=${enc(s)}">${isoHtml(s)}</a>` : `<span class="tag teal iso">${isoHtml(s)}</span>`;
+  const isoKey = (s) => { const m = ISO.exec(s); return m ? [+m[1], m[3], m[2] || ""] : [1e6, s, ""]; };
+  const cmpIso = (a, b) => { const x = isoKey(a), y = isoKey(b); return x[0] - y[0] || x[1].localeCompare(y[1]) || x[2].localeCompare(y[2]); };
+  const runsText = (e) => (e.run || []).map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
+  function parseRuns(q) {   // "42", "40-47", "42,45 50–52" -> [[42, 42], [40, 47], ...]; null if not runs
+    const out = [];
+    for (const p of String(q).replace(/\b(?:runs?|r)\s*(?=\d)/gi, "").replace(/\s*[-–]\s*/g, "-").split(/[\s,;]+/).filter(Boolean)) {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(p);
+      if (!m) return null;
+      const a = +m[1], b = m[2] ? +m[2] : a;
+      out.push([Math.min(a, b), Math.max(a, b)]);
+    }
+    return out.length ? out : null;
+  }
+  const runsOverlap = (e, want) => (e.run || []).some(([a, b]) => want.some(([c, d]) => a <= d && c <= b));
   const kindTag = (k, link = true) => tag(k, KIND[k] || "gray", link ? `#/?kind=${enc(k)}` : null);
   const projTag = (p, sub, link = true) => tag(p + (sub ? " · " + sub : ""), hue(p), link ? `#/project/${enc(p)}` : null);
   const initials = (h) => { const n = name(h).replace(/[^\p{L}\s.-]/gu, "").split(/[\s.]+/).filter(Boolean); return ((n[0] || h)[0] + (n.length > 1 ? n[n.length - 1][0] : "")).toUpperCase(); };
@@ -60,6 +78,8 @@
     e._title = norm(e.title);
     e._hay = norm([e.id, e.title, e.text, e.kind, e.project, e.subproject, (e.also || []).join(" "), (e.apparatus || []).join(" "),
       (e.tags || []).join(" "), e.authors.map(name).join(" "), e.authors.join(" "), (e.runs || []).join(" "),
+      (e.isotope || []).map((s) => { const m = ISO.exec(s); return m ? `${s} ${m[3]}${m[1]}${m[2] || ""} ${m[3]}-${m[1]}${m[2] || ""}` : s; }).join(" "),
+      (e.run || []).map(([a, b]) => (b - a <= 200 ? Array.from({ length: b - a + 1 }, (_, k) => `run${a + k}`) : [`run${a}`, `run${b}`]).join(" ")).join(" "),
       (e.parameters || []).map((p) => `${p.name} ${p.value} ${p.unit || ""}`).join(" "),
       (e.epics || []).map((s) => s.group + " " + s.pvs.map((p) => `${p.name} ${p.value} ${p.unit || ""}`).join(" ")).join(" "),
       (e.attendees || []).map(name).join(" ")].join(" "));
@@ -94,10 +114,10 @@
   }
 
   // ------------------------------------------------------------------ filters -------------
-  const F = { q: "", project: new Set(), sub: new Set(), who: new Set(), app: new Set(), kind: new Set(), tag: new Set(),
-              from: "", to: "", open: false, figs: false, release: false, sort: "new", full: false };
-  const SETS = ["project", "sub", "who", "app", "kind", "tag"];
-  const FIELDS = new Set(["kind", "project", "by", "tag", "on"]);   // kind:run project:fast by:aa tag:x on:source
+  const F = { q: "", project: new Set(), sub: new Set(), who: new Set(), app: new Set(), kind: new Set(), tag: new Set(), iso: new Set(),
+              run: "", from: "", to: "", open: false, figs: false, release: false, sort: "new", full: false };
+  const SETS = ["project", "sub", "who", "app", "kind", "tag", "iso"];
+  const FIELDS = new Set(["kind", "project", "by", "tag", "on", "isotope", "run"]);   // kind:run project:fast by:aa tag:x on:source isotope:229th run:40-47
   function parseQuery(q) {
     const terms = [], fields = {};
     const re = /(\w+):("[^"]*"|\S+)|"([^"]*)"|(\S+)/g;
@@ -116,6 +136,8 @@
     if (F.app.size && !(e.apparatus || []).some((a) => F.app.has(a))) return false;
     if (F.kind.size && !F.kind.has(e.kind)) return false;
     if (F.tag.size && !(e.tags || []).some((t) => F.tag.has(t))) return false;
+    if (F.iso.size && !(e.isotope || []).some((t) => F.iso.has(t))) return false;
+    if (F.run) { const w = parseRuns(F.run); if (w && !runsOverlap(e, w)) return false; }
     if (F.from && e.date < F.from) return false;
     if (F.to && e.date > F.to) return false;
     if (F.open && !openCount(e)) return false;
@@ -127,22 +149,30 @@
     if (f.by && !e.authors.some((a) => norm(a) === f.by || norm(name(a)).includes(f.by))) return false;
     if (f.tag && !(e.tags || []).some((t) => norm(t) === f.tag)) return false;
     if (f.on && !(e.apparatus || []).some((a) => norm(a) === f.on)) return false;
+    if (f.isotope && !(e.isotope || []).some((s) => { const m = ISO.exec(s); return norm(s) === f.isotope || (m && [`${m[3]}${m[1]}${m[2] || ""}`, `${m[3]}-${m[1]}${m[2] || ""}`].map(norm).includes(f.isotope)); })) return false;
+    if (f.run) { const w = parseRuns(f.run); if (!w || !runsOverlap(e, w)) return false; }
     return Q.terms.every((t) => e._hay.includes(t));
   }
+  // entries without a run or isotope go last (Array.sort is stable: by date within equal keys)
+  const firstRun = (e) => (e.run || []).length ? Math.min(...e.run.map((r) => r[0])) : Infinity;
+  const lastRun = (e) => (e.run || []).length ? Math.max(...e.run.map((r) => r[1])) : Infinity;
+  const hasAnalysis = E.some((e) => (e.isotope || []).length || (e.run || []).length);
   const score = (e, Q) => Q.terms.reduce((s, t) => s + (e._title.includes(t) ? 3 : 1), 0);
   function filtered() {
     const Q = parseQuery(F.q);
     let list = E.filter((e) => match(e, Q));
     if (Q.terms.length && F.sort === "relevance") list.sort((a, b) => score(b, Q) - score(a, Q));
+    else if (F.sort === "run") list.sort((a, b) => firstRun(a) - firstRun(b) || lastRun(a) - lastRun(b) || cmpIso((a.isotope || [])[0] || "~", (b.isotope || [])[0] || "~"));
+    else if (F.sort === "isotope") list.sort((a, b) => cmpIso((a.isotope || [])[0] || "~", (b.isotope || [])[0] || "~") || firstRun(a) - firstRun(b));
     else if (F.sort !== "old") list = list.slice().reverse();
     return { list, Q };
   }
-  const anyFilter = () => F.q || SETS.some((k) => F[k].size) || F.from || F.to || F.open || F.figs || F.release;
+  const anyFilter = () => F.q || SETS.some((k) => F[k].size) || F.run || F.from || F.to || F.open || F.figs || F.release;
   function toHash() {
     const p = new URLSearchParams();
     if (F.q) p.set("q", F.q);
     for (const k of SETS) if (F[k].size) p.set(k, [...F[k]].join("|"));
-    for (const k of ["from", "to"]) if (F[k]) p.set(k, F[k]);
+    for (const k of ["run", "from", "to"]) if (F[k]) p.set(k, F[k]);
     for (const k of ["open", "figs", "release", "full"]) if (F[k]) p.set(k, "1");
     if (F.sort !== "new") p.set("sort", F.sort);
     const s = p.toString();
@@ -152,7 +182,7 @@
     const p = new URLSearchParams(qs || "");
     F.q = p.get("q") || "";
     for (const k of SETS) F[k] = new Set((p.get(k) || "").split("|").filter(Boolean));
-    F.from = p.get("from") || ""; F.to = p.get("to") || "";
+    F.run = p.get("run") || ""; F.from = p.get("from") || ""; F.to = p.get("to") || "";
     F.open = p.has("open"); F.figs = p.has("figs"); F.release = p.has("release"); F.full = p.has("full");
     F.sort = p.get("sort") || "new";
   }
@@ -175,11 +205,15 @@
     { key: "app", label: "Apparatus", opts: () => { const c = count((e) => e.apparatus || []); return D.apparatus.filter((a) => c[a.id]).map((a) => ({ set: "app", v: a.id, l: a.name, n: c[a.id] })); } },
     { key: "kind", label: "Kind", opts: () => { const c = count((e) => [e.kind]); return Object.keys(c).sort().map((k) => ({ set: "kind", v: k, l: k, n: c[k] })); } },
     { key: "tag", label: "Tag", opts: () => { const c = count((e) => e.tags || []); return Object.keys(c).sort((a, b) => c[b] - c[a] || a.localeCompare(b)).map((t) => ({ set: "tag", v: t, l: t, n: c[t] })); } },
+    { key: "iso", label: "Isotope", show: () => E.some((e) => (e.isotope || []).length),
+      opts: () => { const c = count((e) => e.isotope || []); return Object.keys(c).sort(cmpIso).map((s) => ({ set: "iso", v: s, l: s, html: isoHtml(s), n: c[s] })); } },
+    { key: "run", label: "Run", show: () => E.some((e) => (e.run || []).length) },
     { key: "date", label: "Date" },
     { key: "more", label: "More" },
   ];
   function pillLabel(f) {
     if (f.key === "project") { const n = F.project.size + F.sub.size; return n ? `Project: ${[...F.project, ...[...F.sub].map((s) => s.split("/")[1])].join(", ")}` : null; }
+    if (f.key === "run") return F.run ? `Run: ${F.run}` : null;
     if (f.key === "date") return F.from || F.to ? `Date: ${F.from ? fmtDate(F.from) : "…"} – ${F.to ? fmtDate(F.to) : "…"}` : null;
     if (f.key === "more") { const on = [F.open && "open items", F.figs && "with figures", F.release && "release candidates"].filter(Boolean); return on.length ? on.join(", ") : null; }
     const s = F[f.key];
@@ -190,6 +224,7 @@
   function clearFilter(key) {
     if (key === "project") { F.project.clear(); F.sub.clear(); }
     else if (key === "date") { F.from = ""; F.to = ""; }
+    else if (key === "run") F.run = "";
     else if (key === "more") { F.open = F.figs = F.release = false; }
     else F[key].clear();
   }
@@ -205,13 +240,17 @@
         `<label for="pt">To</label><input id="pt" type="date" data-date="to" value="${esc(F.to)}"></div>` +
         `<div class="row"><button class="btn ghost" data-preset="7">Last 7 days</button><button class="btn ghost" data-preset="30">Last 30 days</button>` +
         `<button class="btn ghost" data-preset="year">This year</button></div>`;
+    } else if (key === "run") {
+      const bad = F.run && !parseRuns(F.run);
+      h = `<div class="dates"><label for="pr">Run numbers</label><input id="pr" type="text" data-run="1" value="${esc(F.run)}" placeholder="42 or 40-47" inputmode="numeric" autocomplete="off"></div>` +
+        `<div class="hint">${bad ? "Write run numbers or ranges: 42, 40-47." : "Entries whose runs include any of these."}</div>`;
     } else if (key === "more") {
       h = [["open", "With open items"], ["figs", "With figures"], ["release", "Release candidates"]].map(([k, l]) =>
         `<label class="opt"><input type="checkbox" data-flag="${k}" ${F[k] ? "checked" : ""}><span>${l}</span></label>`).join("");
     } else {
       const opts = f.opts();
       h = opts.length ? opts.map((o) => `<label class="opt${o.sub ? " sub" : ""}"><input type="checkbox" data-set="${o.set}" value="${esc(o.v)}" ${F[o.set].has(o.v) ? "checked" : ""}>` +
-        `<span>${esc(o.l)}</span><span class="n">${o.n}</span></label>`).join("") : `<div class="hint">Nothing to filter by yet.</div>`;
+        `<span>${o.html || esc(o.l)}</span><span class="n">${o.n}</span></label>`).join("") : `<div class="hint">Nothing to filter by yet.</div>`;
     }
     const host = $("#pop-host");
     host.innerHTML = `<div class="pop" role="dialog" aria-label="${esc(f.label)}">${h}</div>`;
@@ -224,6 +263,7 @@
     const t = ev.target;
     if (t.dataset.set) { t.checked ? F[t.dataset.set].add(t.value) : F[t.dataset.set].delete(t.value); }
     else if (t.dataset.date) F[t.dataset.date] = t.value;
+    else if (t.dataset.run) F.run = t.value.trim();
     else if (t.dataset.flag) F[t.dataset.flag] = t.checked;
     const k = popKey; go(); popKey = null; reopen(k);
   });
@@ -269,6 +309,7 @@
     const oc = openCount(e);
     return `<div class="meta">${e.time ? `<span class="time">${esc(e.time)}</span>` : ""}${kindTag(e.kind, false)}${projTag(e.project, e.subproject, false)}` +
       `${(e.also || []).map((p) => projTag(p, null, false)).join("")}` +
+      `${(e.isotope || []).map((s) => isoTag(s, false)).join("")}${(e.run || []).length ? `<span class="run" title="Run number(s) of the data">run ${esc(runsText(e))}</span>` : ""}` +
       `${oc ? `<span class="status open">${oc} open</span>` : ""}${e.correctedBy.length ? tag("corrected", "red") : ""}</div>`;
   }
   function card(e, terms) {
@@ -283,12 +324,17 @@
       `<p class="snip">${snippet(e, terms)}</p></div>` +
       (th ? `<span class="thumb" style="aspect-ratio: ${th.w} / ${th.h}"><img src="${th.src}" data-png="${th.png}" alt="" loading="lazy"></span>` : "") + `</a>`;
   }
-  function cards(list, terms, limit) {
+  // headings between the cards: the day (by date), the isotope (by isotope), none (by run number)
+  const GROUP = { day: (e) => [e.date, esc(fmtDay(e.date))],
+                  isotope: (e) => { const s = (e.isotope || [])[0]; return [s || "", s ? isoHtml(s) : "No isotope"]; },
+                  none: () => [null, ""] };
+  function cards(list, terms, limit, by = "day") {
     if (!list.length) return `<p class="empty">No entries match.</p>`;
-    let h = "", day = null;
+    let h = "", cur;
     const n = F.full ? Math.min(limit, 30) : limit;
     for (const e of list.slice(0, n)) {
-      if (e.date !== day) { day = e.date; h += `<div class="group">${esc(fmtDay(day))}</div>`; }
+      const [k, label] = GROUP[by](e);
+      if (k !== null && k !== cur) { cur = k; h += `<div class="group">${label}</div>`; }
       h += card(e, terms);
     }
     if (list.length > n) h += `<button class="btn more-btn" data-more="${n + (F.full ? 30 : 100)}">Show ${Math.min(F.full ? 30 : 100, list.length - n)} more</button>`;
@@ -333,7 +379,7 @@
       (p.href ? `<a href="${p.href}">${esc(p.t)}</a>` : `<span class="c">${esc(p.t)}</span>`)).join("");
   }
   function toolbar(n, total, opts = {}) {
-    const pills = FILTERS.map((f) => {
+    const pills = FILTERS.filter((f) => !f.show || f.show()).map((f) => {
       const lbl = pillLabel(f);
       return lbl ? `<button class="pill on" data-pill="${f.key}">${esc(lbl)}<span class="x" data-clear="${f.key}" title="Remove">×</span></button>`
                  : `<button class="pill" data-pill="${f.key}">${f.label}${icon("down")}</button>`;
@@ -343,7 +389,7 @@
       `<div class="bar2">${pills}${anyFilter() ? `<button class="btn ghost" data-act="clear">Clear</button>` : ""}` +
       `<span class="count">${n} of ${total}</span>` +
       (opts.full ? `<label class="switch"><input type="checkbox" data-act="full" ${F.full ? "checked" : ""}><span>Full entries</span></label>` : "") +
-      (opts.sort ? `<select class="select-plain" id="sort" aria-label="Order"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="relevance">Best match</option></select>` : "") +
+      (opts.sort ? `<select class="select-plain" id="sort" aria-label="Order"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="relevance">Best match</option>${hasAnalysis ? `<option value="run">Run number</option><option value="isotope">Isotope</option>` : ""}</select>` : "") +
       (opts.export ? `<button class="btn ghost" data-act="export">${icon("export")}Export</button>` : "") + `</div>`;
   }
   const toggle = (title, body, n, open = true) =>
@@ -360,7 +406,8 @@
     listBase = "#/";
     const { list, Q } = filtered();
     crumbs([{ t: "Entries" }]);
-    main.innerHTML = pageHead("Entries") + toolbar(list.length, E.length, { sort: true, export: true, full: true }) + cards(list, Q.terms, limit);
+    main.innerHTML = pageHead("Entries") + toolbar(list.length, E.length, { sort: true, export: true, full: true }) +
+      cards(list, Q.terms, limit, F.sort === "isotope" ? "isotope" : F.sort === "run" ? "none" : "day");
     $("#sort").value = F.sort;
     if (F.full) list.slice(0, 30).forEach((e) => markStates(e, main));
   }
@@ -478,7 +525,8 @@
       (next ? `<a class="iconbtn glyph" href="#/e/${enc(next.id)}" title="Later: ${esc(next.title)}" aria-label="Later entry">›</a>` : "");
     const apps = (e.apparatus || []).map((a) => tag((D.apparatus.find((x) => x.id === a) || {}).name || a, hue(a), `#/apparatus/${enc(a)}`)).join("");
     const extra = [esc(fmtLogged(e.logged)), e.backfilled && `backfilled ${esc(e.backfilled)}`,
-      (e.runs || []).length && `runs ${e.runs.map((r) => `<code class="c">${esc(r)}</code>`).join(", ")}`,
+      (e.run || []).length && `${e.run.length > 1 || e.run[0][0] !== e.run[0][1] ? "run numbers" : "run number"} ${e.run.map(([a, b]) => `<a class="link" href="#/?run=${enc(a === b ? a : a + "-" + b)}">${a === b ? a : a + "–" + b}</a>`).join(", ")}`,
+      (e.runs || []).length && `${(e.run || []).length ? "provenance" : "runs"} ${e.runs.map((r) => `<code class="c">${esc(r)}</code>`).join(", ")}`,
       (e.attendees || []).length && `attendees ${e.attendees.map((a) => esc(name(a))).join(", ")}`,
       e.valid_until && `valid until ${esc(fmtDate(e.valid_until))}${e.valid_until < D.today ? ` <span class="tag red">expired</span>` : ""}`,
       e.release === "candidate" && "release candidate", e.migrated_from && `migrated from <code class="c">${esc(e.migrated_from)}</code>`].filter(Boolean);
@@ -486,6 +534,7 @@
       `<div class="meta"><span class="date">${esc(fmtShort(e.date))}${e.time ? " · " + esc(e.time) : ""}</span>` +
       `${e.authors.map(personLink).join("")}${e.with ? `<span class="muted">with ${esc(withText(e.with))}</span>` : ""}` +
       `${kindTag(e.kind)}${projectsOf(e).map((p, k) => projTag(p, k ? null : e.subproject)).join("")}${apps}` +
+      `${(e.isotope || []).map((s) => isoTag(s)).join("")}` +
       `${(e.tags || []).map((t) => tag(t, hue(t), `#/?tag=${enc(t)}`)).join("")}</div>` +
       `<div class="meta2">${extra.join(" · ")}</div></header>`;
     for (const c of e.correctedBy) {

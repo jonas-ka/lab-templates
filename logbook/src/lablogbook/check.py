@@ -20,11 +20,15 @@ import jsonschema
 
 from . import bib as bibmod
 from . import entry as entry_mod
-from . import epics, gitutil, patterns, state
+from . import epics, fields, gitutil, patterns, state
 from . import render as render_mod
 from .patterns import institutional
 from .book import Book
 from .entry import ID_RE, OPENABLE, CALLOUTS, Entry, EntryError
+
+# what a field a project requires (projects.yaml `requires:`) looks like, for the message
+FIELD_HINT = {"isotope": " (mass number then element, e.g. 'isotope: 229Th')",
+              "run": " (the run number(s) of the data, e.g. 'run: 42' or 'run: 40-47'; 'runs' is provenance)"}
 
 LEVELS = ("fail", "hold", "warn", "info")
 
@@ -256,6 +260,21 @@ def check_entry(book: Book, e: Entry, st: state.State, report: Report, opts: Opt
         sp = h.get("subproject")
         if sp and h["project"] in book.projects and sp not in book.subprojects(h["project"]):
             report.add("fail", "project", rel, _header_line(e, "subproject"), f"'{sp}' is not a subproject of '{h['project']}'")
+        need = (book.projects.get(h["project"]) or {}).get("requires") or []
+        for f in need:
+            if h.get(f) in (None, [], ""):
+                report.add("fail", "project", rel, _header_line(e, "project"),
+                           f"an entry of '{h['project']}' needs '{f}'" + (FIELD_HINT.get(f, "")))
+
+    # --- isotope, run -----------------------------------------------------------------------------
+    for iso in fields.isotopes(h.get("isotope")):
+        if not fields.isotope_ok(iso):
+            fix = fields.normalize_isotope(iso)
+            report.add("fail", "isotope", rel, _header_line(e, "isotope"),
+                       f"isotope '{iso}': write mass number then element" + (f", '{fix}'" if fix else ", e.g. 229Th"))
+    if h.get("run") not in (None, "", []) and fields.run_ranges(h["run"]) is None:
+        report.add("fail", "run", rel, _header_line(e, "run"),
+                   "run: whole run numbers or ranges, e.g. 42, 40-47 or [42, 45, 40-47]")
     if book.apparatus is not None:
         for a in h.get("apparatus") or []:
             if a not in book.apparatus:

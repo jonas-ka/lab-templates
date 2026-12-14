@@ -18,7 +18,7 @@ import re
 import shutil
 from pathlib import Path
 
-from . import __version__, orders, render
+from . import __version__, fields, orders, render
 from .book import Book
 from .entry import OPENABLE, Entry
 
@@ -99,6 +99,7 @@ def book_data(book: Book, p: render.Prepared, bodies: dict, wiki_html: dict, ref
             "authors": e.authors, "with": h.get("with"), "kind": h.get("kind"),
             "project": h.get("project"), "subproject": h.get("subproject"), "also": h.get("also") or [],
             "apparatus": h.get("apparatus") or [], "title": h.get("title"), "tags": h.get("tags") or [],
+            "isotope": fields.isotopes(h.get("isotope")), "run": [list(r) for r in fields.run_ranges(h.get("run")) or []],
             "runs": h.get("runs") or [], "parameters": h.get("parameters") or [], "attendees": h.get("attendees") or [],
             "valid_until": h.get("valid_until"), "backfilled": h.get("backfilled"), "release": h.get("release"),
             "migrated_from": h.get("migrated_from"),
