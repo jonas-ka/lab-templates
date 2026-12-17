@@ -22,7 +22,7 @@ from pathlib import Path
 from . import bib as bibmod
 from . import gitutil, state
 from .book import Book
-from .entry import Entry, load_yaml
+from .entry import Entry, _strip_code, load_yaml
 
 _FENCE_WORD_ATTR = re.compile(r"^(:{3,})\s*([A-Za-z][\w-]*)\s*\{([^}]*)\}\s*$")
 _FENCE_WORD = re.compile(r"^(:{3,})\s*([A-Za-z][\w-]*)\s*$")
@@ -108,11 +108,33 @@ def plain(md: str) -> str:
     return re.sub(r"\\([\\`*_\[\]<>#])", r"\1", s)
 
 
+_ANY_IMAGE = re.compile(r"(?<!\\)!\[([^\]]*)\]\(([^)\s]+)[^)]*\)")
+
+
+def images(text: str) -> list[tuple[int, str, bool]]:
+    """(line index, path, on a line of its own) of every image in a Markdown text (code removed)."""
+    out = []
+    for i, line in enumerate(_strip_code(text).splitlines()):
+        m = _IMAGE_LINE.match(line)
+        if m:
+            out.append((i, m.group(2), True))
+        else:
+            out += [(i, x.group(2), False) for x in _ANY_IMAGE.finditer(line)]
+    return out
+
+
+def figure_exists(book: Book, src: Path) -> bool:
+    """The figure (or its SVG or PNG next to it) is a file of this log book."""
+    if not src.resolve().is_relative_to(book.root.resolve()):
+        return False
+    return any(f.is_file() for f in (src, src.with_suffix(".svg"), src.with_suffix(".png")))
+
+
 def make_fig(key: str, src: Path, caption: str, alt: str, label: str | None = None) -> Fig:
     caption, alt = plain(caption), plain(alt)
     stem = src.with_suffix("")
-    svg = src if src.suffix.lower() == ".svg" else (stem.with_suffix(".svg") if stem.with_suffix(".svg").exists() else None)
-    png = src if src.suffix.lower() in (".png", ".jpg", ".jpeg") else (stem.with_suffix(".png") if stem.with_suffix(".png").exists() else None)
+    svg = src if src.suffix.lower() == ".svg" and src.exists() else (stem.with_suffix(".svg") if stem.with_suffix(".svg").exists() else None)
+    png = src if src.suffix.lower() in (".png", ".jpg", ".jpeg") and src.exists() else (stem.with_suffix(".png") if stem.with_suffix(".png").exists() else None)
     strip = strip_height(src) if (svg or src.suffix.lower() == ".pdf") else 0.0
     f = Fig(key, src, svg, png, caption, alt, strip, label=label)
     size = svg_size_pt(svg) if svg else None
@@ -144,6 +166,7 @@ class Prepared:
     wiki: dict[str, Path]                        # page -> file (all pages)
     wiki_titles: dict[str, str]
     figs: dict[str, Fig] = field(default_factory=dict)
+    missing: dict[str, str] = field(default_factory=dict)   # "entry or wiki/path" -> a figure that is not in the book
     bib: dict[str, bibmod.Record] = field(default_factory=dict)
 
     def name(self, handle: str) -> str:
@@ -246,6 +269,21 @@ def _md_escape(s: str) -> str:
     return re.sub(r"([\\`*_\[\]<>#])", r"\\\1", s)
 
 
+def _missing_figure(p: Prepared, eid: str | None, base: Path, rel: str, caption: str) -> list[str]:
+    """A note in place of a figure whose file is not in the log book: a merged entry cannot be
+    changed, and one missing file must not stop the build of all the others."""
+    p.missing[f"{eid or p.book.rel(base)}: {rel}"] = rel
+    text = _md_escape(plain(caption)).strip()
+    return ["", f"**Missing figure.** {text + ' ' if text else ''}(`{rel.replace('`', '')}` is not in the log book.)", ""]
+
+
+def report_missing(p: Prepared) -> None:
+    if p.missing:
+        print(f"note: {len(p.missing)} figure(s) are not in the log book; a note stands in their place:")
+        for where in p.missing:
+            print(f"  {where}")
+
+
 def prepare_markdown(p: Prepared, text: str, eid: str | None, base: Path, header_figs: list[dict] | None = None) -> str:
     """One entry's body (or a wiki page) ready for pandoc."""
     out, in_code = [], False
@@ -274,6 +312,10 @@ def prepare_markdown(p: Prepared, text: str, eid: str | None, base: Path, header
         if im:
             rel = im.group(2)
             meta = figs_by_file.get(rel, {})
+            if not figure_exists(p.book, base / rel):
+                out += _missing_figure(p, eid, base, rel, meta.get("caption") or im.group(1))
+                used_fig_files.add(rel)
+                continue
             key = f"{eid or 'wiki'}/{p.book.rel(base / rel)}"
             alt_m = re.search(r'alt="([^"]*)"', im.group(3) or "")
             p.figs[key] = make_fig(key, base / rel, meta.get("caption") or im.group(1),
@@ -291,6 +333,9 @@ def prepare_markdown(p: Prepared, text: str, eid: str | None, base: Path, header
         out.append("".join(parts))
     for f in header_figs or []:
         if f["file"] in used_fig_files:
+            continue
+        if not figure_exists(p.book, base / f["file"]):
+            out += _missing_figure(p, eid, base, f["file"], f.get("caption", ""))
             continue
         key = f"{eid}/{p.book.rel(base / f['file'])}"
         p.figs[key] = make_fig(key, base / f["file"], f.get("caption", ""), f.get("alt", ""))

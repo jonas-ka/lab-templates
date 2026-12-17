@@ -207,7 +207,19 @@ local function Table(tbl)
   return tbl
 end
 
+-- An image on a line of its own became a .lb-fig before pandoc ran (render.py). One inside a line
+-- of text has no figure: its path means nothing in the output (Typst stops: "file not found"), so
+-- its description stands there instead.
+local function Image(el)
+  local text = str(el.caption)
+  local out = pandoc.Inlines({pandoc.Str("[image not shown: ")})
+  if text ~= "" then out:insert(pandoc.Str(text .. ", ")) end
+  out:insert(pandoc.Code(el.src))
+  out:insert(pandoc.Str("]"))
+  return out
+end
+
 return {
-  {Math = Math, Str = Str, Table = Table},
+  {Math = Math, Str = Str, Table = Table, Image = Image},
   {Div = Div, Link = Link, Cite = Cite, traverse = "topdown"},
 }

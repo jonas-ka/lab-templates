@@ -399,6 +399,11 @@ def check_entry(book: Book, e: Entry, st: state.State, report: Report, opts: Opt
             for problem in epics.check_snapshot(p, group, allowed):
                 report.add("fail", "epics", rel, line, f"{f} {problem}")
 
+    # --- images in the text --------------------------------------------------------------------------
+    # (a file the header names is checked above); an entry already in the book cannot change any more
+    named = {f for _, f, _ in e.files()}
+    check_images(book, report, rel, e.body, e.body_line, e.folder, book.entries_dir, "fail" if new else "warn", named)
+
     # --- citations -----------------------------------------------------------------------------------
     cites = e.citations()
     if cites:
@@ -429,6 +434,25 @@ def check_entry(book: Book, e: Entry, st: state.State, report: Report, opts: Opt
             names = ", ".join(f"{book.people[h].name} ({h})" if h in book.people else h for h in others)
             report.add("info", "coauthors", rel, _header_line(e, "authors"),
                        f"also working on {', '.join(e.projects)} in the last {window} days: {names}. Add them to 'authors' if they took part.")
+
+
+def check_images(book: Book, report: Report, rel: str, text: str, first_line: int, base: Path, inside: Path,
+                 level: str, named: set[str] = frozenset()) -> None:
+    """Every image in a Markdown text is a file of the book, on a line of its own."""
+    for i, f, own_line in render_mod.images(text):
+        line = first_line + i
+        if re.match(r"[A-Za-z][\w+.-]*:", f):
+            report.add(level, "image", rel, line, "an image from the web is not kept with the log book: add its file")
+        elif not own_line:
+            report.add(level, "image", rel, line, f"{f}: put the image on a line of its own, or it is not shown")
+        elif f in named:
+            continue
+        elif not (base / f).resolve().is_relative_to(inside.resolve()):
+            report.add(level, "image", rel, line,
+                       f"{f}: outside {book.rel(inside)}/; copy the file next to the text, e.g. figures/{Path(f).name}")
+        elif not render_mod.figure_exists(book, base / f):
+            report.add(level, "image", rel, line,
+                       f"{f}: image file not found; copy it next to the text, e.g. figures/{Path(f).name}")
 
 
 _BIB_CACHE: dict[Path, set[str] | None] = {}
@@ -610,6 +634,7 @@ def run(book: Book, opts: Options) -> Report:
         r = meta.get("reviewed")
         text = "\n" * head + body          # line numbers stay those of the file
         scan_text(book, rel, text, report, reviewed={r} if isinstance(r, str) else set(r or []), ci=opts.ci)
+        check_images(book, report, rel, text, 1, w.parent, book.root, "fail")   # a wiki page can be put right
         for m in entry_mod._WIKILINK.finditer(text):
             target = m.group(1).strip()
             if not target.startswith("wiki:") and target.split("#")[0] not in book.entries:

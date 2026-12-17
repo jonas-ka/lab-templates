@@ -2,6 +2,17 @@
 
 Consumers read this before `scripts/lab-templates.sh pull <tag>`.
 
+## v2026.12.3 (2026-12-17)
+
+- **A missing figure no longer stops the log book's build** (render.py, post.lua): a note
+  "Missing figure" with its caption and path stands in its place in the PDF and the view, and the
+  build prints which ones are missing. A file outside the book is never read. An image inside a
+  line of text, which Typst could not find either, is shown as its description and path.
+- **The checker looks at the images in the text**, not only at the files the header names: a new
+  entry fails if an image is not found, lies outside `entries/`, comes from the web, or is not on a
+  line of its own; an entry already in the book only gets a warning. A wiki page fails.
+  No other action for consumers than the pull.
+
 ## v2026.12.2 (2026-12-14)
 
 - **Isotope and run numbers for data analyses** (fields.py; docs/LOGBOOK_FORMAT.md "Isotope and

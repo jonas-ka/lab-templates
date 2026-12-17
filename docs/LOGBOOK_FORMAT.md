@@ -69,6 +69,9 @@ Only `date`, `authors`, `kind`, `project` and `title` are required: a quick note
 The full list of header fields, with their meaning, is the JSON Schema
 (`logbook/src/lablogbook/data/entry.schema.json`, or `logbook schema`).
 
+**Images in the text** (`![caption](figures/plot-x-v1.svg)`) stand on a line of their own and are
+files next to the entry: a path into another repository or a web address fails the check.
+
 **Never changed after it is merged.** A wrong number or conclusion is corrected by a new entry
 (`kind: correction`, `corrects: <id>`) that says what was wrong; the views show the correction
 with the old entry. Removing something that must not be stored is a `redaction` by an admin,

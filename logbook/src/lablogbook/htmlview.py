@@ -216,6 +216,7 @@ def _data_uri(path: Path) -> str:
 def build(book: Book, out: Path, single: bool = False, entries: list[Entry] | None = None) -> Path:
     p = render.prepare(book, entries)
     bodies, wiki_html, refs_html = _render_parts(book, p)
+    render.report_missing(p)
     data = book_data(book, p, bodies, wiki_html, refs_html)
     page = (VIEW / "index.html").read_text(encoding="utf-8")
     css = (VIEW / "view.css").read_text(encoding="utf-8")

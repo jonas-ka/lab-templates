@@ -247,6 +247,7 @@ def build(book: Book, out: Path, entries: list[Entry] | None = None, title: str 
         typ = root / "build" / f".logbook-{out.stem}.typ"
         keep_source = False
     typ.write_text(src, encoding="utf-8")
+    render.report_missing(p)
     pdf_only = [f.src for f in p.figs.values() if f.src.suffix.lower() == ".pdf" and not (f.svg or f.png)]
     standard = [] if pdf_only else ["--pdf-standard", "ua-1"]
     if pdf_only:
