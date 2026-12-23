@@ -23,7 +23,7 @@ from . import entry as entry_mod
 from . import epics, fields, gitutil, patterns, state
 from . import render as render_mod
 from .patterns import institutional
-from .book import Book
+from .book import Book, is_attached
 from .entry import ID_RE, OPENABLE, CALLOUTS, Entry, EntryError
 
 # what a field a project requires (projects.yaml `requires:`) looks like, for the message
@@ -228,7 +228,10 @@ def check_entry(book: Book, e: Entry, st: state.State, report: Report, opts: Opt
     if new and migrated and opts.submitter and book.people is not None and not book.is_admin(opts.submitter):
         report.add("fail", "migrated", rel, _header_line(e, "migrated_from"), "only an admin submits migrated entries")
     written = str(h["logged"])[:10] if migrated else today
-    if new and _days(written, date) > book.config["late_days"] and not h.get("backfilled"):
+    # On main (CI, no submitter) the entry has merged: its pull request was checked when it was
+    # written, and the days it then waited for its merge do not make it late.
+    merged = bool(opts.ci and opts.base and not opts.submitter)
+    if new and not merged and _days(written, date) > book.config["late_days"] and not h.get("backfilled"):
         report.add("fail", "late", rel, _header_line(e, "date"),
                    f"written more than {book.config['late_days']} days after the work: add 'backfilled: {written}'")
     if h.get("backfilled") and _days(h["backfilled"], date) < 0:
@@ -514,7 +517,7 @@ def run(book: Book, opts: Options) -> Report:
         added_redactions = {}
         for c in changes:
             p = _within(book, top, c.path)
-            if p and p.suffix == ".md" and p.is_relative_to(entries_root) and c.status in "AC":
+            if p and p.suffix == ".md" and p.is_relative_to(entries_root) and c.status in "AC" and not is_attached(p, entries_root):
                 try:
                     ne = entry_mod.parse(p)
                     if ne.header.get("kind") == "redaction" and ne.header.get("redacts"):
@@ -546,7 +549,7 @@ def run(book: Book, opts: Options) -> Report:
             report.checked.append(rel)
             if target.is_relative_to(entries_root) or (old and old.is_relative_to(entries_root)):
                 if c.status in "AC":
-                    if target.suffix == ".md":
+                    if target.suffix == ".md" and not is_attached(target, entries_root):
                         new_ids.add(target.stem)
                     else:
                         added_assets.append(target)

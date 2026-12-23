@@ -159,7 +159,7 @@ def typst_source(p: render.Prepared, root: Path, title: str, subtitle: str | Non
     meta = {"doi": {k: render.bibmod.doi_url(r) for k, r in p.bib.items() if render.bibmod.doi_url(r)},
             # PDF/UA-1 export cannot embed PDF images: the SVG (which every plot has) goes in
             "fig": {k: f.for_meta(rel(f.svg or f.png or f.src)) for k, f in p.figs.items()},
-            "wiki_in": wiki}
+            "wiki_in": wiki, "entry_in": [e.id for e in p.entries]}
     out = render.pandoc(md, "typst", meta, book.bib_path if book.bib_path.exists() else None,
                         ["--metadata", "suppress-bibliography=true"])
     parts = render.split(out, ("// ", ""))
@@ -253,8 +253,14 @@ def build(book: Book, out: Path, entries: list[Entry] | None = None, title: str 
     if pdf_only:
         print(f"note: {len(pdf_only)} figure(s) exist only as PDF (e.g. {book.rel(pdf_only[0])}); "
               "the PDF is built without PDF/UA-1, which cannot embed PDF images. Save an SVG next to it.")
-    r = subprocess.run(["typst", "compile", "--root", str(root), *standard, str(typ), str(out)],
-                       capture_output=True, text=True)
+    compile_ = lambda std: subprocess.run(["typst", "compile", "--root", str(root), *std, str(typ), str(out)],
+                                          capture_output=True, text=True)
+    r = compile_(standard)
+    if r.returncode and standard and "PDF/UA-1 error" in r.stderr:
+        # e.g. a character none of the machine's fonts has: one entry must not stop the whole book
+        why = next(ln for ln in r.stderr.splitlines() if "PDF/UA-1 error" in ln)
+        print(f"note: the PDF is built without PDF/UA-1 ({why.removeprefix('error: ')})")
+        r = compile_([])
     errors = [ln for ln in r.stderr.splitlines() if not re.search(r"unknown font family: linux libertine", ln, re.I)]
     if r.returncode:
         raise render.RenderError("typst failed:\n" + "\n".join(errors)[:4000] + f"\n(source kept in {typ})")

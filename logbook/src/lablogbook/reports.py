@@ -64,8 +64,25 @@ def month_pdf(book: Book, month: str, out_dir: Path) -> tuple[Path | None, int]:
     return path, len(entries)
 
 
-def digest(book: Book, today: str | None = None, days: int = 7) -> str:
-    """The weekly summary (Markdown, for an issue): new entries, open items, expiring calibrations."""
+ISSUE_LIMIT = 60_000   # GitHub refuses an issue's text above 65536 characters
+
+
+def _fit(lines: list[str], room: int, what: str) -> list[str]:
+    """As many lines as fit in `room` characters; the last one says how many are left out."""
+    if sum(len(x) + 1 for x in lines) <= room:
+        return lines
+    out, used = [], 120   # room for the closing line
+    for x in lines:
+        used += len(x) + 1
+        if used > room:
+            break
+        out.append(x)
+    return out + [f"- … and {len(lines) - len(out)} more {what}, in the log book's view."]
+
+
+def digest(book: Book, today: str | None = None, days: int = 7, limit: int = ISSUE_LIMIT) -> str:
+    """The weekly summary (Markdown, for an issue): new entries, open items, expiring calibrations.
+    Kept under `limit` characters: the least urgent open items are left out first, and counted."""
     t = dt.date.fromisoformat(today) if today else book.now().date()
     since = (t - dt.timedelta(days=days)).isoformat()
     logged = render.logged_times(book)
@@ -81,16 +98,20 @@ def digest(book: Book, today: str | None = None, days: int = 7) -> str:
         lines += [f"- {e.date} · {e.header.get('title')} ({', '.join(nm(a) for a in e.authors)}) `{e.id}`" for e in es]
         lines.append("")
     st = state.compute(book.entries)
-    items = st.ranked_open_items(book.entries, t, book.config["open_items"]["asap_days"])
-    lines.append(f"### Open items ({len(items)}), most urgent first")
-    for x in items:
+    ranked = st.ranked_open_items(book.entries, t, book.config["open_items"]["asap_days"])
+    items = []
+    for x in ranked:
         e = x["entry"]
         flag = "**overdue** " if x["overdue"] else ""
-        lines.append(f"- {flag}{x['priority']}, {x['kind']}, open {x['age']} d: {e.header.get('title')} `{x['key']}` "
+        items.append(f"- {flag}{x['priority']}, {x['kind']}, open {x['age']} d: {e.header.get('title')} `{x['key']}` "
                      f"({', '.join(nm(a) for a in e.authors)})")
     soon = (t + dt.timedelta(days=30)).isoformat()
     expiring = [e for e in book.entries.values() if e.header.get("valid_until") and t.isoformat() <= str(e.header["valid_until"]) <= soon]
-    if expiring:
-        lines += ["", "### Calibrations and maintenance expiring within 30 days"]
-        lines += [f"- {e.header['valid_until']}: {e.header.get('title')} `{e.id}`" for e in sorted(expiring, key=lambda e: str(e.header["valid_until"]))]
+    tail = [f"- {e.header['valid_until']}: {e.header.get('title')} `{e.id}`" for e in sorted(expiring, key=lambda e: str(e.header["valid_until"]))]
+    if tail:
+        tail = ["", "### Calibrations and maintenance expiring within 30 days"] + _fit(tail, limit // 6, "expiring")
+    lines = _fit(lines, limit // 2, "lines of new entries")
+    lines.append(f"### Open items ({len(ranked)}), most urgent first")
+    room = limit - sum(len(x) + 1 for x in lines + tail)
+    lines += _fit(items, room, "open items") + tail
     return "\n".join(lines) + "\n"

@@ -1,6 +1,6 @@
 [project]
 name = "lablogbook"
-version = "2026.12.3"
+version = "2026.12.4"
 description = "Log-book entries as Markdown files: format, checker, rendering (lab-templates)"
 readme = "README.md"
 license = "MIT"

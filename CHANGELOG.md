@@ -2,6 +2,25 @@
 
 Consumers read this before `scripts/lab-templates.sh pull <tag>`.
 
+## v2026.12.4 (2026-12-22)
+
+The automatic runs that failed again and again, each time with an e-mail:
+
+- **The weekly digest fits into an issue** (`logbook digest`): GitHub refuses a text above 65536
+  characters, so a book with some hundred open items got no digest. The least urgent open items
+  are left out and counted.
+- **The PDF of a month or an export may link to entries outside it** (post.lua): such a link in
+  the text is shown in italics, as the links in an entry's header already were; the monthly
+  snapshot stopped at it.
+- **A character no font has does not stop the PDF**: it is then built without PDF/UA-1, and the
+  build says so.
+- **Markdown files can be attached** (book.py): a README.md or table.md in an entry's `figures/`,
+  `data/`, `attachments/` or `epics/` folder is not read as an entry. One named like an entry is
+  still reported as misplaced.
+- **An entry is not late because its pull request waited**: the check on `main` no longer repeats
+  the rule "written more than `late_days` days after the work"; the pull request's check has it.
+  No other action for consumers than the pull.
+
 ## v2026.12.3 (2026-12-17)
 
 - **A missing figure no longer stops the log book's build** (render.py, post.lua): a note

@@ -2,10 +2,11 @@
 -- Python prepares the input (lablogbook/render.py): each entry is a Div .lb-entry, each wiki page
 -- a Div .lb-wiki, each figure a Div .lb-fig with a key; [[links]] are links to logbook:...
 -- Data from Python, in the JSON file named by $LB_DATA (not pandoc metadata, which would be read
--- as Markdown): doi (citation key -> DOI url), fig (key -> figure fields), wiki_in (pages present).
+-- as Markdown): doi (citation key -> DOI url), fig (key -> figure fields), wiki_in (pages present),
+-- entry_in (ids of the entries present: the PDF of a month or an export holds only some).
 
 local typst = FORMAT:match("typst") ~= nil
-local meta_doi, meta_fig, wiki_in = {}, {}, {}
+local meta_doi, meta_fig, wiki_in, entry_in = {}, {}, {}, {}
 
 local CALLOUT = {decision = true, finding = true, issue = true, todo = true, context = true, incident = true}
 local TYPST_FN = {decision = "decision", finding = "finding", issue = "issue", todo = "todo",
@@ -112,6 +113,7 @@ local function Link(el)
       local id, anchor = target:match("^([^#]+)#?(.*)$")
       local lab = "e-" .. id .. (anchor ~= "" and ("--" .. anchor) or "")
       if typst then
+        if not entry_in[id] then return pandoc.Emph(el.content) end   -- not in this PDF (a selection)
         local out = pandoc.Inlines({pandoc.RawInline("typst", "#link(<" .. lab .. ">)[")})
         out:extend(el.content)
         out:insert(pandoc.RawInline("typst", "]"))
@@ -154,6 +156,7 @@ do
       meta_doi = data.doi or {}
       meta_fig = data.fig or {}
       for _, w in ipairs(data.wiki_in or {}) do wiki_in[w] = true end
+      for _, e in ipairs(data.entry_in or {}) do entry_in[e] = true end
     end
   end
 end

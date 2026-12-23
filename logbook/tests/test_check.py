@@ -412,3 +412,39 @@ def test_priorities_on_blocks_and_from_later_entries(book_dir):
     assert any("todo-nothing" in m for m in msgs)                      # no such open item
     assert any("only an issue or todo with an id" in m for m in msgs)  # a finding has no priority
     assert "schema" in codes(run(book_dir, f"entries/2026/{worse}.md"), "fail")   # not a level
+
+
+# ------------------------------------------------------------------------------ attached Markdown, late merges --
+def test_attached_markdown_is_not_an_entry(book_dir):
+    eid = "2026-10-06-0800-bb-readme"
+    write_entry(book_dir, eid, note(eid, "attachments:\n  - file: attachments/README.md\n", authors="[bb]"))
+    f = book_dir / "entries/2026/attachments/README.md"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text("# How to use the file\n")
+    r = pr(book_dir, "b-builder-example")
+    assert r.exit_code == 0, r.render()
+    git(book_dir, "checkout", "-q", "main")
+    git(book_dir, "merge", "-q", "feature")
+    f.write_text("# Changed\n")
+    assert "append-only" in codes(pr_from(book_dir, "main"), "fail")   # as unchangeable as any file of an entry
+
+
+def pr_from(d: Path, base: str) -> check.Report:
+    git(d, "checkout", "-q", "-B", "second")
+    git(d, "commit", "-qam", "change")
+    return check.run(open_book(d), check.Options(base=base, submitter="b-builder-example", today=TODAY, ci=True))
+
+
+def test_an_entry_in_an_asset_folder_is_reported(book_dir):
+    eid = "2026-10-06-0800-bb-misplaced"
+    p = book_dir / "entries/2026/data" / f"{eid}.md"
+    p.write_text(f"---\n{note(eid, authors='[bb]').strip()}\n---\n\nText.\n")
+    assert "name" in codes(pr(book_dir, "b-builder-example"), "fail")
+
+
+def test_waiting_for_its_merge_does_not_make_an_entry_late(book_dir):
+    eid = "2026-10-01-0800-bb-waited"
+    write_entry(book_dir, eid, note(eid, authors="[bb]"))
+    assert "late" in codes(pr(book_dir, "b-builder-example"), "fail")            # the pull request
+    after = check.run(open_book(book_dir), check.Options(base="main", today=TODAY, ci=True))   # the check on main
+    assert after.exit_code == 0, after.render()

@@ -14,7 +14,7 @@ from importlib import resources
 from pathlib import Path
 
 from . import entry as entry_mod
-from .entry import Entry, EntryError, load_yaml
+from .entry import ID_RE, Entry, EntryError, load_yaml
 
 DEFAULTS = {
     "title": "Log book",
@@ -142,6 +142,17 @@ def find_root(start: Path) -> Path:
     return start
 
 
+ASSET_FOLDERS = {"figures", "data", "attachments", "epics"}
+
+
+def is_attached(path: Path, entries_dir: Path) -> bool:
+    """A Markdown file that belongs to an entry (a README, a table) and is not an entry itself: it
+    lies in an entry's figures/, data/, attachments/ or epics/ folder. A file named like an entry
+    is still read as one, so an entry put in the wrong folder is reported."""
+    folders = path.resolve().relative_to(entries_dir.resolve()).parts[:-1]
+    return bool(ASSET_FOLDERS & set(folders)) and not ID_RE.match(path.stem)
+
+
 def open_book(root: str | Path | None = None, load_entries: bool = True) -> Book:
     root = find_root(Path(root or "."))
     cfg_file = root / "logbook.yaml"
@@ -161,6 +172,8 @@ def open_book(root: str | Path | None = None, load_entries: bool = True) -> Book
         book.kinds.update(extra)
     if load_entries:
         for f in sorted(book.entries_dir.rglob("*.md")) if book.entries_dir.exists() else []:
+            if is_attached(f, book.entries_dir):
+                continue
             try:
                 e = entry_mod.parse(f)
                 book.entries[e.id] = e

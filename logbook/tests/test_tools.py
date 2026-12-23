@@ -848,3 +848,37 @@ def test_the_form_does_not_offer_kinds_that_only_scripts_write():
     form = github.issue_form(open_book(EXAMPLE))
     kinds = next(f for f in form["body"] if f.get("id") == "kind")["attributes"]["options"]
     assert "note" in kinds and "order" not in kinds
+
+
+# ------------------------------------------------------------------------------ long digests, selections --
+def test_digest_fits_into_an_issue(book_dir):
+    todos = "\n".join(f"::: todo {{#todo-{i}}}\nMeasure point {i} again.\n:::\n" for i in range(1, 1200))
+    eid = "2026-10-06-0800-aa-many"
+    (book_dir / "entries/2026" / f"{eid}.md").write_text(
+        f"---\ndate: 2026-10-06\nauthors: [aa]\nkind: note\nproject: Example experiment\ntitle: Many open items\n---\n\n{todos}")
+    book = open_book(book_dir)
+    assert len(reports.digest(book, today="2026-10-06", limit=10**9)) > 65536
+    text = reports.digest(book, today="2026-10-06")
+    assert len(text) <= reports.ISSUE_LIMIT < 65536
+    assert "### Open items (1201)" in text and "more open items, in the log book's view" in text
+
+
+@needs_render
+def test_a_selection_may_link_to_entries_outside_it(book_dir, tmp_path):
+    from lablogbook import pdf
+    book = open_book(book_dir)
+    ids = sorted(book.entries)
+    e = book.entries[ids[-1]]
+    e.body += f"\n\nSee [[{ids[0]}]] and [[{e.id}]].\n"
+    out = pdf.build(book, tmp_path / "one.pdf", [e])
+    assert out.stat().st_size > 5_000
+
+
+@needs_render
+def test_a_character_without_a_font_does_not_stop_the_pdf(book_dir, tmp_path, capsys):
+    from lablogbook import pdf
+    book = open_book(book_dir)
+    e = book.entries[sorted(book.entries)[0]]
+    e.body += "\n\nA character no font has: \U000F0000.\n"
+    assert pdf.build(book, tmp_path / "one.pdf", [e]).stat().st_size > 5_000
+    assert "without PDF/UA-1" in capsys.readouterr().out
